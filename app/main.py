@@ -45,26 +45,29 @@ async def generate(ws: WebSocket):
 
         # Stream response from Gemini
         stream = model.generate_content(
-            [{"role": "user", "parts": [user_prompt]}],
-            generation_config={
-                "temperature": 0.7,
-                "max_output_tokens": 512,
-                "top_p": 0.9,
-            },
+            user_prompt,
             stream=True,
         )
 
-        for chunk in stream:
-            if not chunk.text:
-                continue
-            for word in chunk.text.split():
-                await ws.send_text(word + " ")
-                await asyncio.sleep(0.02)
+        # Check if stream has content
+        full_response = ""
+        try:
+            for chunk in stream:
+                if chunk.text:
+                    full_response += chunk.text
+                    await ws.send_text(chunk.text)
+        except StopIteration:
+            pass
+
+        if not full_response:
+            await ws.send_text("[Error: Empty response from API]")
 
         await ws.send_text("[END]")
         await ws.close()
     except WebSocketDisconnect:
         return
+    except Exception as e:
+        await ws.send_text(f"Error: {str(e)}")
 
 
 if __name__ == "__main__":
